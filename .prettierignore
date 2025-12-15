@@ -1,0 +1,7 @@
+dist
+build
+node_modules
+coverage
+.vscode
+*.log
+package-lock.json
