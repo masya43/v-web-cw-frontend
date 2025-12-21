@@ -4,4 +4,5 @@ export type Product = {
   description: string;
   priceRub: number;
   imageUrl: string;
+  ozonUrl: string;
 };

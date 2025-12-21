@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { useAuthStore } from "../../../features/auth/model/auth.store";
@@ -21,6 +21,7 @@ export function CatalogPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pendingItemIds, setPendingItemIds] = useState<Set<string>>(new Set());
 
   async function loadProducts(slug: string) {
     setLoading(true);
@@ -49,6 +50,35 @@ export function CatalogPage() {
     loadProducts(category);
   }, [category]);
 
+  // Защищённые обработчики
+  const handleInc = useCallback(async (id: string) => {
+    if (pendingItemIds.has(id)) return;
+    setPendingItemIds(prev => new Set(prev).add(id));
+    try {
+      await inc(id);
+    } finally {
+      setPendingItemIds(prev => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  }, [pendingItemIds, inc]);
+
+  const handleDec = useCallback(async (id: string) => {
+    if (pendingItemIds.has(id)) return;
+    setPendingItemIds(prev => new Set(prev).add(id));
+    try {
+      await dec(id);
+    } finally {
+      setPendingItemIds(prev => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  }, [pendingItemIds, dec]);
+
   // 3) фильтрация по поиску (q) на клиенте
   const filtered = useMemo(() => {
     if (!q) return products;
@@ -69,45 +99,94 @@ export function CatalogPage() {
       <div className="productsGrid" style={{ marginTop: 12 }}>
         {filtered.map((p) => {
           const qty = cartItems[p.id] ?? 0;
+          const isLoading = pendingItemIds.has(p.id);
 
           return (
-            <div key={p.id} className="productCard">
-              <img
-                className="productCardImg"
-                src={p.imageUrl ?? "https://placehold.co/600x600?text=No+Image"}
-                alt={p.name}
-              />
+            <Link
+              key={p.id}
+              to={`/products/${p.id}`}
+              className="productCardLink"
+            >
+              <div className="productCard">
+                <img
+                  className="productCardImg"
+                  src={p.imageUrl ?? "https://placehold.co/600x600?text=No+Image"}
+                  alt={p.name}
+                />
 
-              <div className="productCardInfo">
-                <div className="productCardTitle">
-                  <Link to={`/products/${p.id}`}>{p.name}</Link>
-                </div>
+                <div className="productCardInfo">
+                  <div className="productCardTitle">{p.name}</div>
+                  <div className="productCardPrice">{p.priceRub ?? 0} ₽</div>
 
-                <div className="productCardPrice">{p.priceRub ?? 0} ₽</div>
-
-                {!token ? (
-                  <Link className="btn" to="/login">
-                    Войти чтобы купить
-                  </Link>
-                ) : qty === 0 ? (
-                  <button className="btn" onClick={() => inc(p.id)}>
-                    В корзину
-                  </button>
-                ) : (
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <button className="btn" onClick={() => dec(p.id)}>
-                      −
+                  {!token ? (
+                    <Link
+                      className="btn"
+                      to="/login"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                    >
+                      Войти чтобы купить
+                    </Link>
+                  ) : qty === 0 ? (
+                    <button
+                      className="btn"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleInc(p.id);
+                      }}
+                      disabled={isLoading}
+                      style={{
+                        opacity: isLoading ? 0.6 : 1,
+                        cursor: isLoading ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      {isLoading ? "Добавляется..." : "В корзину"}
                     </button>
-                    <div style={{ minWidth: 24, textAlign: "center", fontWeight: 900 }}>
-                      {qty}
+                  ) : (
+                    <div
+                      style={{ display: "flex", gap: 8, alignItems: "center" }}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                    >
+                      <button
+                        className="btn"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleDec(p.id);
+                        }}
+                        disabled={isLoading}
+                        style={{ opacity: isLoading ? 0.6 : 1 }}
+                      >
+                        −
+                      </button>
+
+                      <div style={{ minWidth: 24, textAlign: "center", fontWeight: 900 }}>
+                        {qty}
+                      </div>
+
+                      <button
+                        className="btn"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleInc(p.id);
+                        }}
+                        disabled={isLoading}
+                        style={{ opacity: isLoading ? 0.6 : 1 }}
+                      >
+                        +
+                      </button>
                     </div>
-                    <button className="btn" onClick={() => inc(p.id)}>
-                      +
-                    </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
+            </Link>
           );
         })}
       </div>
